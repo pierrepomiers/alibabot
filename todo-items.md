@@ -88,7 +88,7 @@ L'écosystème complet est livré. Voir `CLAUDE.md` pour le pipeline détaillé.
 - [x] Endpoint admin : `/admin/purge`
 - [x] Auth `x-api-secret` sur toutes les routes (sauf `/health` et `/config`)
 - [x] CORS permissif (préparation Phase 3 cross-origin)
-- [x] `render.yaml` (auto-deploy on push main, plan free, region frankfurt)
+- [x] `render.yaml` (auto-deploy on push main, plan starter, region frankfurt)
 
 ## 🚧 Phase 2B — À faire côté utilisateur
 
@@ -96,7 +96,8 @@ L'écosystème complet est livré. Voir `CLAUDE.md` pour le pipeline détaillé.
 - [ ] Configurer 3 env vars dans Render dashboard : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `API_SECRET=alibabot2026`
 - [ ] Déclencher le premier deploy
 - [ ] Tester `/health` et `/config` puis les endpoints authentifiés depuis l'URL Render publique
-- [x] Configurer UptimeRobot ping `/health` toutes les 5 min (anti-sleep free tier)
+- [x] Configurer UptimeRobot ping `/health` toutes les 5 min (surveillance de l'API + ping Supabase de secours)
+- [x] Configurer UptimeRobot « Supabase Alibabot keep-alive » toutes les heures
 - [ ] Tests unitaires (pytest) — reportés en améliorations
 
 ## ✅ Phase 2C — Done

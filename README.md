@@ -21,7 +21,7 @@ Catalogue multi-fournisseurs pour NOTOX (planches de surf custom). Aide au sourc
 | Composant | Tech | Hébergement |
 |---|---|---|
 | Frontend | Vanilla JS, monolithe `docs/index.html` | GitHub Pages |
-| API alibabot | FastAPI (Python 3.11+) | Render free tier |
+| API alibabot | FastAPI (Python 3.11+) | Render Starter (payant) |
 | DB | Supabase Postgres + Auth | Supabase free tier |
 | Scrapers | Python (`httpx`, `selectolax`, `pydantic v2`) | Local + GitHub Actions cron |
 | Intégration Odoo | via `garybot-api` (repo séparé) | Render free tier |
@@ -105,6 +105,13 @@ Chaque lundi matin, un nouveau snapshot `pending` arrive.
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
+### Surveillance (UptimeRobot)
+
+- `https://alibabot.onrender.com/health`, toutes les 5 min : surveille l'API et déclenche un ping Supabase de secours.
+- « Supabase Alibabot keep-alive », toutes les heures : évite la mise en pause du projet Supabase (free tier).
+
+Garder les deux (cf. `CLAUDE.md`, section 5ter). L'API est en plan Render Starter : pas de mise en veille.
+
 ### Commandes locales
 
 ```bash
@@ -140,7 +147,6 @@ Ajouter une entrée dans `config/suppliers.yaml` (handle, catégorie, brand par 
 
 - **Filtre couleur/taille de l'API** : ne couvre que `inferred_options` (Viral, Deflow item-level). Les variants Shopify FCS / Surf Lounge ne sont pas filtrables via l'API mais leurs pastilles s'affichent sur les cartes.
 - **Couverture variantes Viral** : ~70-80% (extraction depuis le nom, best-effort — pas de fetch fiche produit).
-- **Cold start Render** : ~30 s au premier appel après inactivité (free tier). UptimeRobot pinge `/health` toutes les 5 min pour l'éviter ; ce ping garde aussi Supabase actif (cf. `CLAUDE.md`, section 5ter).
 - **Pas de comparateur cross-fournisseurs** : le même produit chez plusieurs distributeurs apparaît plusieurs fois (backlog).
 
 ---

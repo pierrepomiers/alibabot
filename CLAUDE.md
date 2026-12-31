@@ -43,7 +43,7 @@ Nom inspiré d'Ali Baba (le marchand des Mille et Une Nuits qui ouvre la caverne
 CLI scraping ✅ + Supabase persistence ✅ + cron mensuel ✅ + **API FastAPI sur Render ✅**.
 
 L'API expose les snapshots (list, detail, diff, accept, reject) et le catalogue actif (filtres riches + facettes).
-Auth via header `x-api-secret`. Déployée sur Render free tier, auto-deploy on push main.
+Auth via header `x-api-secret`. Déployée sur Render plan Starter (payant, pas de mise en veille), auto-deploy on push main.
 
 ### API endpoints
 
@@ -132,7 +132,14 @@ Pour ajouter une nouvelle plateforme : créer un nouveau scraper dans `alibabot/
 - lancé dès que le snapshot est sauvegardé (output `snapshot_saved`), **même si le job `scrape` échoue ensuite** à cause d'un fournisseur à 0 item. Pas de commit si le scrape plante avant la sauvegarde ;
 - seul ce job a `contents: write` ; `scrape` reste en lecture seule. Si `main` devient protégée, ce push sera à revoir.
 
-**Supabase** — Le free tier met le projet en pause après ~7 jours sans activité. `/health` (pingé toutes les 5 min par UptimeRobot) lance en arrière-plan `GET /rest/v1/catalog_snapshots?select=id&limit=1` (`api/keepalive.py`, même logique que garybot-api) :
+**Supabase** — Le free tier Supabase met le projet en pause après ~7 jours sans activité. Deux moniteurs UptimeRobot, à garder tous les deux :
+
+| Moniteur | Fréquence | Rôle |
+|---|---|---|
+| `alibabot.onrender.com/health` | 5 min | Surveille l'API et déclenche le ping Supabase de secours |
+| « Supabase Alibabot keep-alive » | 1 h | Keep-alive Supabase principal |
+
+Le ping de secours : `/health` lance en arrière-plan `GET /rest/v1/catalog_snapshots?select=id&limit=1` (`api/keepalive.py`, même logique que garybot-api) :
 - max 1 fois toutes les 6 h après un 200, nouvel essai au plus tôt 15 min après un échec (état en mémoire) ;
 - `/health` répond toujours 200 immédiatement, même si Supabase est KO ;
 - logs : `[SUPABASE] ✓ HTTP 200` ou `✗ HTTP <code>` / `✗ <type d'erreur>`, jamais la clé ;
