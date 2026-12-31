@@ -70,6 +70,8 @@ suppliers:
         category: "fins"
       - handle: "longboard"
         category: "fins"
+      - handle: "replacements"
+        category: "fins"
       # Leashes
       - handle: "leashes"
         category: "leashes"
