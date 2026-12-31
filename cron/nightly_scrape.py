@@ -5,6 +5,7 @@ Triggered by GitHub Actions on a monthly schedule, or manually via workflow_disp
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from datetime import datetime
 
@@ -16,6 +17,14 @@ from alibabot.runner import build_all_scrapers, run_scrapers
 from alibabot.storage import SupabaseStorage
 
 console = Console()
+
+
+def _set_github_output(name: str, value: str) -> None:
+    """Expose un output d'étape GitHub Actions (sans effet en local)."""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{name}={value}\n")
 
 
 async def main(triggered_by: str = "cron") -> int:
@@ -35,6 +44,8 @@ async def main(triggered_by: str = "cron") -> int:
     storage = SupabaseStorage()
     snap_uuid = storage.save_snapshot(snapshot, triggered_by=triggered_by)
     console.print(f"✅ Snapshot saved: id={snap_uuid}, status=pending")
+    # Écrit avant tout échec possible : le job keepalive en dépend.
+    _set_github_output("snapshot_saved", "true")
 
     # 3. Purge old
     console.print(f"\n[bold cyan]🧹 Purging old snapshots...[/]")
@@ -44,6 +55,12 @@ async def main(triggered_by: str = "cron") -> int:
             console.print(f"   - {status}: {count} deleted")
     else:
         console.print(f"   - nothing to purge")
+
+    # 4. Échec visible si un fournisseur est vide (le snapshot est déjà sauvegardé)
+    empty = [s["supplier_name"] for s in snapshot.stats.values() if s["count"] == 0]
+    if empty:
+        print(f"::error title=Fournisseur à 0 item::{', '.join(empty)} (snapshot {snap_uuid} sauvegardé)", flush=True)
+        return 1
 
     console.print(f"\n[bold green]✅ Done.[/]")
     return 0

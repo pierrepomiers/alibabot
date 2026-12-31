@@ -5,6 +5,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from api.keepalive import maybe_ping_supabase
 from api.routes import snapshots, catalog, admin
 
 app = FastAPI(
@@ -26,7 +27,8 @@ app.add_middleware(
 @app.get("/health")
 @app.head("/health")
 async def health():
-    """Keep-alive endpoint, sans auth (pour UptimeRobot)."""
+    """Keep-alive endpoint, sans auth (pour UptimeRobot). Toujours 200, sans attendre Supabase."""
+    maybe_ping_supabase()
     return {"status": "ok", "service": "alibabot-api"}
 
 

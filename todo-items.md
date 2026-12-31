@@ -96,7 +96,7 @@ L'écosystème complet est livré. Voir `CLAUDE.md` pour le pipeline détaillé.
 - [ ] Configurer 3 env vars dans Render dashboard : `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `API_SECRET=alibabot2026`
 - [ ] Déclencher le premier deploy
 - [ ] Tester `/health` et `/config` puis les endpoints authentifiés depuis l'URL Render publique
-- [ ] Configurer UptimeRobot ping `/health` toutes les 5 min (anti-sleep free tier)
+- [x] Configurer UptimeRobot ping `/health` toutes les 5 min (anti-sleep free tier)
 - [ ] Tests unitaires (pytest) — reportés en améliorations
 
 ## ✅ Phase 2C — Done

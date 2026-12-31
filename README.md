@@ -140,7 +140,7 @@ Ajouter une entrée dans `config/suppliers.yaml` (handle, catégorie, brand par 
 
 - **Filtre couleur/taille de l'API** : ne couvre que `inferred_options` (Viral, Deflow item-level). Les variants Shopify FCS / Surf Lounge ne sont pas filtrables via l'API mais leurs pastilles s'affichent sur les cartes.
 - **Couverture variantes Viral** : ~70-80% (extraction depuis le nom, best-effort — pas de fetch fiche produit).
-- **Cold start Render** : ~30 s au premier appel après inactivité (free tier). Pas de keep-alive externe en place.
+- **Cold start Render** : ~30 s au premier appel après inactivité (free tier). UptimeRobot pinge `/health` toutes les 5 min pour l'éviter ; ce ping garde aussi Supabase actif (cf. `CLAUDE.md`, section 5ter).
 - **Pas de comparateur cross-fournisseurs** : le même produit chez plusieurs distributeurs apparaît plusieurs fois (backlog).
 
 ---
