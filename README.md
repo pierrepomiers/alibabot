@@ -24,7 +24,7 @@ Catalogue multi-fournisseurs pour NOTOX (planches de surf custom). Aide au sourc
 | API alibabot | FastAPI (Python 3.11+) | Render Starter (payant) |
 | DB | Supabase Postgres + Auth | Supabase free tier |
 | Scrapers | Python (`httpx`, `selectolax`, `pydantic v2`) | Local + GitHub Actions cron |
-| Intégration Odoo | via `garybot-api` (repo séparé) | Render free tier |
+| Intégration Odoo | via `garybot-api` (repo séparé) | Render Starter |
 
 ---
 
