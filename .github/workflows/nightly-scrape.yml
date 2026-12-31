@@ -11,10 +11,17 @@ on:
         required: false
         default: 'manual run'
 
+permissions: {}
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      # Transmis même si le job échoue ensuite (fournisseur à 0 item)
+      snapshot_saved: ${{ steps.scrape.outputs.snapshot_saved }}
 
     steps:
       - name: Checkout
@@ -33,6 +40,7 @@ jobs:
           pip install -e .
 
       - name: Run nightly scrape
+        id: scrape
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -42,3 +50,22 @@ jobs:
           else
             python -m cron.nightly_scrape cron
           fi
+
+  # Évite la désactivation du cron par GitHub après 60 jours sans activité.
+  # Job séparé : les dépendances Python n'ont jamais accès au jeton d'écriture.
+  keepalive:
+    needs: scrape
+    # !cancelled() : sans lui, un échec de scrape ferait sauter ce job.
+    if: ${{ !cancelled() && needs.scrape.outputs.snapshot_saved == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Commit daté si le dernier commit a plus de 40 jours
+        run: .github/scripts/keepalive.sh

@@ -43,13 +43,13 @@ Nom inspiré d'Ali Baba (le marchand des Mille et Une Nuits qui ouvre la caverne
 CLI scraping ✅ + Supabase persistence ✅ + cron mensuel ✅ + **API FastAPI sur Render ✅**.
 
 L'API expose les snapshots (list, detail, diff, accept, reject) et le catalogue actif (filtres riches + facettes).
-Auth via header `x-api-secret`. Déployée sur Render free tier, auto-deploy on push main.
+Auth via header `x-api-secret`. Déployée sur Render plan Starter (payant, pas de mise en veille), auto-deploy on push main.
 
 ### API endpoints
 
 | Méthode | Route | Auth | Description |
 |---|---|---|---|
-| GET / HEAD | `/health` | non | Keep-alive (UptimeRobot) |
+| GET / HEAD | `/health` | non | Keep-alive (UptimeRobot) + ping Supabase en arrière-plan (cf. 5ter) |
 | GET | `/config` | non | Diagnostic env vars (sans révéler les valeurs) |
 | GET | `/snapshots` | oui | Liste paginée (filtre `?status=`, `?limit=`) |
 | GET | `/snapshots/{snapshot_id}` | oui | Détail (avec error_log complet) |
@@ -121,7 +121,29 @@ Pour ajouter une nouvelle plateforme : créer un nouveau scraper dans `alibabot/
 | `alibabot push-snapshot file.json` | Push manuel local → Supabase |
 | `alibabot list-snapshots` | Liste les snapshots Supabase |
 | Auto-purge | rejected/pending > 7j, archived > 60j |
+| Fournisseur à 0 item | Snapshot sauvegardé, puis workflow en échec (erreur nommant le fournisseur) |
+| Dernier commit > 40 jours | Commit daté sur `main` après le scrape (cf. 5ter) |
 | Restore | Réactive un snapshot archived comme actif (UI ou API) |
+
+## 5ter. Keep-alive
+
+**Cron GitHub** — GitHub désactive les crons d'un dépôt public après 60 jours sans activité. Le job `keepalive` (`.github/scripts/keepalive.sh`) met à jour `.github/keepalive` sur `main` si le dernier commit a plus de 40 jours :
+- commit marqué `[skip render]` (pas de redéploiement de l'API) ;
+- lancé dès que le snapshot est sauvegardé (output `snapshot_saved`), **même si le job `scrape` échoue ensuite** à cause d'un fournisseur à 0 item. Pas de commit si le scrape plante avant la sauvegarde ;
+- seul ce job a `contents: write` ; `scrape` reste en lecture seule. Si `main` devient protégée, ce push sera à revoir.
+
+**Supabase** — Le free tier Supabase met le projet en pause après ~7 jours sans activité. Deux moniteurs UptimeRobot, à garder tous les deux :
+
+| Moniteur | Fréquence | Rôle |
+|---|---|---|
+| `alibabot.onrender.com/health` | 5 min | Surveille l'API et déclenche le ping Supabase de secours |
+| « Supabase Alibabot keep-alive » | 1 h | Keep-alive Supabase principal |
+
+Le ping de secours : `/health` lance en arrière-plan `GET /rest/v1/catalog_snapshots?select=id&limit=1` (`api/keepalive.py`, même logique que garybot-api) :
+- max 1 fois toutes les 6 h après un 200, nouvel essai au plus tôt 15 min après un échec (état en mémoire) ;
+- `/health` répond toujours 200 immédiatement, même si Supabase est KO ;
+- logs : `[SUPABASE] ✓ HTTP 200` ou `✗ HTTP <code>` / `✗ <type d'erreur>`, jamais la clé ;
+- le ping évite la pause mais ne réveille pas un projet déjà en pause (→ « Restore » dans le dashboard Supabase).
 
 ## 6. Conventions
 
@@ -163,6 +185,7 @@ Pour mesurer la qualité : `alibabot validate-normalizer snapshots/<file>.json`
 ## 7. Comment tester
 
 ```bash
+python -m unittest discover -s tests   # tests unitaires, sans réseau ni Supabase
 alibabot list-suppliers
 alibabot scrape-one deflow
 cat snapshots/<timestamp>.json | jq '.stats'
