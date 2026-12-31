@@ -204,15 +204,19 @@ Facettes pour Phase 3B = **globales** (sur tout le snapshot avec filtres autres 
 
 ### Phase 3D : Bouton "Ajouter au devis"
 
-Sur les cartes du catalogue, un bouton "+ Ajouter au devis" est rendu mais reste invisible (`opacity: 0`) tant que la souris n'est pas sur la `.product-card` (`:hover` ou `:focus-within`). Il n'apparaît que pour les items qui ont à la fois un `id` et un `price_eur`.
+Sur les cartes du catalogue, un bouton "+ Ajouter au devis" est rendu mais reste invisible (`opacity: 0`) tant que la souris n'est pas sur la `.product-card` (`:hover` ou `:focus-within`). Il n'apparaît que pour les items qui ont à la fois un `id` et un prix (celui d'au moins une variante, ou `price_eur` sans variante).
 
 Au clic : modal `S.modal` qui :
 - Affiche le produit (image, marque, nom, prix TTC, fournisseur)
-- Si `>1` couleur : sélecteur obligatoire (boutons pastille + nom)
-- Si `>1` taille : sélecteur obligatoire (boutons texte)
-- Auto-sélectionne la couleur/taille s'il n'y en a qu'une
+- Si `>1` variante (`variants[]`) : liste obligatoire des variantes réelles (`title` complet, prix, stock), sans présélection, disponibles d'abord. Recherche au-delà de 10 variantes (sans casse ni accents, mots dans n'importe quel ordre)
+- Variante en rupture : sélectionnable, avec avertissement. Variante sans prix : visible, non sélectionnable
+- Si 1 seule variante : retenue d'office, sans liste (même avertissement si rupture)
+- Prix affiché/envoyé = celui de la variante, **jamais `item.price_eur`** (prix minimum) pour un produit à variantes ; `variant` = `title` complet (`Default Title` jamais envoyé)
+- Produits sans `variants[]` (Viral) : `item.price_eur` + couleur/taille issues de `inferred_options`
+- Cartes : « dès X € » si les prix varient, calculé sur les variantes disponibles (toutes si tout est en rupture). Le tri et le filtre prix de l'API restent sur `price_eur`
 - Dropdown des 50 derniers `sale.order` draft (chargés via `garybot-api/orders/draft`, mis en cache `S.draftsLoaded` pour la session)
 - Pré-sélectionne le dernier devis utilisé (`S.lastSelectedOrderId`)
+- Devis cible (numéro + client) toujours visible dans le pied fixe, à côté du bouton d'ajout ; sans devis, le bouton est bloqué et le pied indique pourquoi
 
 Au submit : `POST garybot-api/orders/{id}/lines` (cf. Phase 3C garybot-api) qui crée 3 lignes Odoo (1 produit générique + 2 notes). Le bouton submit est désactivé pendant la requête pour éviter le double-clic.
 
