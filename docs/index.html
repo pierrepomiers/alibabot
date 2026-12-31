@@ -713,7 +713,7 @@
       border-radius: 10px;
       width: 100%;
       max-width: 520px;
-      max-height: 90vh;
+      max-height: min(90vh, 100%);
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -745,6 +745,7 @@
       display: flex;
       justify-content: flex-end;
       gap: 0.5rem;
+      flex-shrink: 0;
     }
     .modal-product {
       display: flex;
@@ -816,6 +817,58 @@
     }
     .modal-option.modal-option-selected .color-dot {
       border-color: rgba(255, 255, 255, 0.4);
+    }
+    .variant-search {
+      width: 100%;
+      margin-bottom: 0.5rem;
+      font-size: 16px; /* < 16px : iOS zoome au focus */
+    }
+    .variant-list {
+      max-height: min(300px, 38vh);
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .variant-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      background: var(--bg-elevated);
+      border: none;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      color: var(--text);
+      font-size: 0.85rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    .variant-row[hidden] { display: none; }
+    .variant-row:last-child { border-bottom: none; }
+    .variant-row:hover { border-color: var(--border); }
+    .variant-row:hover:not(:disabled):not(.variant-selected) { background: var(--bg-card); }
+    .variant-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .variant-row:disabled { opacity: 0.5; cursor: not-allowed; }
+    .variant-row.variant-selected,
+    .variant-row.variant-selected:hover {
+      background: rgba(74, 158, 255, 0.18);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .variant-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .variant-meta { flex-shrink: 0; text-align: right; }
+    .variant-price { display: block; font-weight: 600; white-space: nowrap; }
+    .variant-stock { font-size: 0.7rem; color: var(--success); }
+    .variant-stock.variant-oos { color: var(--danger); }
+    .modal-product-variant { font-size: 0.85rem; overflow-wrap: anywhere; }
+    .modal-warning-banner {
+      background: rgba(251, 191, 36, 0.10);
+      border: 1px solid rgba(251, 191, 36, 0.40);
+      border-radius: 6px;
+      padding: 0.7rem 0.9rem;
+      margin: 0 0 1rem 0;
+      font-size: 0.85rem;
+      line-height: 1.4;
     }
     .modal-select {
       width: 100%;
@@ -1291,8 +1344,10 @@
       html += renderModal();
       html += renderToast();
 
+      const modalUi = captureModalUi();
       root.innerHTML = html;
       attachHandlers();
+      restoreModalUi(modalUi);
       if (S.view === "catalog") setupInfiniteScroll();
     }
 
@@ -1691,6 +1746,117 @@
       return { colors: Array.from(colors), sizes: Array.from(sizes) };
     }
 
+    // ─── Variantes structurées (FCS, Surf Lounge, Deflow) ───────────
+    const VARIANT_SEARCH_THRESHOLD = 10;
+
+    function parsePrice(p) {
+      if (p == null || p === "") return null;
+      const n = Number(p);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function hasVariants(item) {
+      return (item.variants || []).length > 0;
+    }
+
+    // Libellé complet de la variante, ou null pour le "Default Title" de Shopify.
+    function variantLabel(v) {
+      const title = (v.title || "").trim();
+      return title && title !== "Default Title" ? title : null;
+    }
+
+    // Prix d'affichage : {min, varies}, sur les variantes disponibles (toutes si tout est en rupture).
+    // Un produit à variantes n'utilise jamais item.price_eur.
+    function getPriceInfo(item) {
+      const priced = item.variants.filter((v) => parsePrice(v.price_eur) != null);
+      const available = priced.filter((v) => v.available);
+      const prices = (available.length ? available : priced).map((v) => parsePrice(v.price_eur));
+      if (prices.length === 0) return { min: null, varies: false };
+      const min = Math.min(...prices);
+      return { min, varies: Math.max(...prices) > min };
+    }
+
+    function fmtItemPrice(item) {
+      if (!hasVariants(item)) {
+        return item.price_eur != null ? fmtPrice(item.price_eur) : (item.price_min_eur ? `dès ${fmtPrice(item.price_min_eur)}` : "—");
+      }
+      const { min, varies } = getPriceInfo(item);
+      return `${varies ? "dès " : ""}${fmtPrice(min)}`;
+    }
+
+    function normalizeSearch(s) {
+      return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function matchesVariantQuery(label, query) {
+      const hay = normalizeSearch(label);
+      return normalizeSearch(query).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+    }
+
+    function getSelectedVariant() {
+      if (!S.modal || S.modal.selectedVariantId == null) return null;
+      return S.modal.item.variants.find((v) => String(v.variant_id) === S.modal.selectedVariantId) || null;
+    }
+
+    function renderVariantSelector(item) {
+      const query = S.modal.variantQuery;
+      const variants = [...item.variants].sort((a, b) => Number(!!b.available) - Number(!!a.available));
+      let visible = 0;
+      const rows = variants.map((v) => {
+        const id = String(v.variant_id);
+        const label = variantLabel(v) || "Variante sans libellé";
+        const price = parsePrice(v.price_eur);
+        const selected = S.modal.selectedVariantId === id;
+        const shown = matchesVariantQuery(label, query);
+        if (shown) visible++;
+        return `<button type="button" role="radio" aria-checked="${selected}" class="variant-row${selected ? " variant-selected" : ""}"
+                  data-modal-variant="${escapeHtml(id)}" data-variant-label="${escapeHtml(label)}"${shown ? "" : " hidden"}${price == null ? " disabled" : ""}>
+                  <span class="variant-label">${escapeHtml(label)}</span>
+                  <span class="variant-meta">
+                    <span class="variant-price">${price == null ? "Prix indisponible" : fmtPrice(price)}</span>
+                    <span class="variant-stock${v.available ? "" : " variant-oos"}">${v.available ? "En stock" : "Rupture"}</span>
+                  </span>
+                </button>`;
+      }).join("");
+      const search = variants.length > VARIANT_SEARCH_THRESHOLD
+        ? `<input type="search" class="variant-search" data-variant-search autocomplete="off"
+             aria-label="Rechercher une variante" placeholder="Rechercher (ex. LRG centre)" value="${escapeHtml(query)}">`
+        : "";
+      return `<div class="modal-field">
+          <label>Variante (${variants.length}) — choix obligatoire :</label>
+          ${search}
+          <div class="variant-list" role="radiogroup" aria-label="Variante" data-variant-list>${rows}</div>
+          <div class="modal-empty" data-variant-empty${visible ? " hidden" : ""}>Aucune variante ne correspond.</div>
+        </div>`;
+    }
+
+    // render() recrée tout le DOM : on conserve défilement et focus de la modale.
+    function captureModalUi() {
+      const el = document.activeElement;
+      return {
+        body: document.querySelector(".modal-body")?.scrollTop || 0,
+        list: document.querySelector("[data-variant-list]")?.scrollTop || 0,
+        caret: el?.matches?.("[data-variant-search]") ? [el.selectionStart, el.selectionEnd] : null,
+        variant: el?.dataset?.modalVariant || null,
+      };
+    }
+
+    function restoreModalUi(ui) {
+      const body = document.querySelector(".modal-body");
+      if (!body) return;
+      const list = document.querySelector("[data-variant-list]");
+      if (list) list.scrollTop = ui.list;
+      body.scrollTop = ui.body;
+      if (ui.caret) {
+        const search = document.querySelector("[data-variant-search]");
+        search?.focus({ preventScroll: true });
+        search?.setSelectionRange(...ui.caret);
+      } else if (ui.variant) {
+        [...document.querySelectorAll("[data-modal-variant]")]
+          .find((b) => b.dataset.modalVariant === ui.variant)?.focus({ preventScroll: true });
+      }
+    }
+
     function renderVariantsBadges(item) {
       const { colors, sizes } = getDisplayVariants(item);
       if (colors.length === 0 && sizes.length === 0) return "";
@@ -1720,11 +1886,11 @@
         ? `<img src="${escapeHtml(it.image_url)}" alt="" loading="lazy" onerror="this.parentNode.innerHTML='<span class=\\'no-img\\'>Pas de photo</span>'">`
         : `<span class="no-img">Pas de photo</span>`;
       const oos = !it.in_stock ? `<span class="out-of-stock">Rupture</span>` : "";
-      const price = it.price_eur != null ? fmtPrice(it.price_eur) : (it.price_min_eur ? `dès ${fmtPrice(it.price_min_eur)}` : "—");
+      const price = fmtItemPrice(it);
       const link = it.product_url
         ? `<a class="product-link" href="${escapeHtml(it.product_url)}" target="_blank" rel="noopener">🔗 Voir produit</a>`
         : "";
-      const canAdd = it.id != null && it.price_eur != null;
+      const canAdd = it.id != null && (hasVariants(it) ? getPriceInfo(it).min != null : it.price_eur != null);
       const addBtn = canAdd
         ? `<button class="add-to-quote-btn" data-add-to-quote="${escapeHtml(String(it.id))}">+ Ajout devis/cmd</button>`
         : "";
@@ -1802,6 +1968,9 @@
         item,
         selectedColor: null,
         selectedSize: null,
+        // Variante unique : retenue d'office. Plusieurs : choix explicite obligatoire.
+        selectedVariantId: (item.variants || []).length === 1 ? String(item.variants[0].variant_id) : null,
+        variantQuery: "",
         selectedOrderId: null,
         submitting: false,
       };
@@ -1845,9 +2014,18 @@
       const variantParts = [];
       if (S.modal.selectedColor) variantParts.push(S.modal.selectedColor);
       if (S.modal.selectedSize) variantParts.push(S.modal.selectedSize);
-      const variant = variantParts.join(" / ") || null;
+      let variant = variantParts.join(" / ") || null;
+      let priceTtc = item.price_eur != null ? parseFloat(item.price_eur) : null;
 
-      const priceTtc = item.price_eur != null ? parseFloat(item.price_eur) : null;
+      if (hasVariants(item)) {
+        const selected = getSelectedVariant();
+        if (!selected) {
+          showToast("Choisis une variante", "error");
+          return;
+        }
+        variant = variantLabel(selected) || variant;
+        priceTtc = parsePrice(selected.price_eur);
+      }
       if (priceTtc == null || Number.isNaN(priceTtc)) {
         showToast("Prix indisponible — impossible d'ajouter", "error");
         return;
@@ -1913,8 +2091,11 @@
       if (!S.modal) return "";
       const item = S.modal.item;
       const { colors, sizes } = getDisplayVariants(item);
-      const needsColor = colors.length > 1;
-      const needsSize = sizes.length > 1;
+      const withVariants = hasVariants(item);
+      const selectedVariant = getSelectedVariant();
+      const selectedLabel = selectedVariant ? variantLabel(selectedVariant) : null;
+      const needsColor = !withVariants && colors.length > 1;
+      const needsSize = !withVariants && sizes.length > 1;
       const draftsReady = S.draftsLoaded;
       const selectedOrder = getSelectedOrder();
       const isInformative = !!(selectedOrder && selectedOrder.state === "sale");
@@ -1922,6 +2103,7 @@
       const canSubmit =
         !S.modal.submitting &&
         S.modal.selectedOrderId != null &&
+        (!withVariants || (selectedVariant && parsePrice(selectedVariant.price_eur) != null)) &&
         (!needsColor || S.modal.selectedColor) &&
         (!needsSize || S.modal.selectedSize);
 
@@ -1987,10 +2169,17 @@
                 <div class="modal-product-info">
                   <div class="modal-product-brand">${escapeHtml(item.brand || "")}</div>
                   <div class="modal-product-name">${escapeHtml(item.name || "")}</div>
-                  <div class="modal-product-price">${item.price_eur != null ? fmtPrice(item.price_eur) : "—"} TTC</div>
+                  <div class="modal-product-price">${selectedVariant ? fmtPrice(selectedVariant.price_eur) : (withVariants ? fmtItemPrice(item) : (item.price_eur != null ? fmtPrice(item.price_eur) : "—"))} TTC</div>
+                  ${selectedLabel ? `<div class="modal-product-variant">${escapeHtml(selectedLabel)}</div>` : ""}
                   <div class="modal-product-supplier">Fournisseur : ${escapeHtml(item.supplier || "—")}</div>
                 </div>
               </div>
+              ${withVariants && item.variants.length > 1 ? renderVariantSelector(item) : ""}
+              ${selectedVariant && !selectedVariant.available ? `
+                <div class="modal-warning-banner" role="status">
+                  ⚠️ Cette variante est <strong>en rupture</strong> chez le fournisseur. Tu peux l'ajouter, mais vérifie le délai avant de t'engager.
+                </div>
+              ` : ""}
               ${colorOptions}
               ${sizeOptions}
               <div class="modal-field">
@@ -2181,7 +2370,26 @@
       document.querySelector("[data-modal-close]")?.addEventListener("click", closeModal);
       document.querySelector("[data-modal-cancel]")?.addEventListener("click", closeModal);
 
-      // Modal: variant selectors
+      // Modal: liste des variantes réelles
+      document.querySelectorAll("[data-modal-variant]").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (!S.modal) return;
+          S.modal.selectedVariantId = b.dataset.modalVariant;
+          render();
+        });
+      });
+      document.querySelector("[data-variant-search]")?.addEventListener("input", (e) => {
+        if (!S.modal) return;
+        S.modal.variantQuery = e.target.value;
+        let visible = 0;
+        document.querySelectorAll("[data-modal-variant]").forEach((b) => {
+          b.hidden = !matchesVariantQuery(b.dataset.variantLabel, e.target.value);
+          if (!b.hidden) visible++;
+        });
+        document.querySelector("[data-variant-empty]").hidden = visible > 0;
+      });
+
+      // Modal: couleur / taille (produits sans variante structurée)
       document.querySelectorAll("[data-modal-color]").forEach((b) => {
         b.addEventListener("click", () => {
           if (!S.modal) return;
