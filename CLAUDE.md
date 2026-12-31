@@ -216,6 +216,7 @@ Au clic : modal `S.modal` qui :
 - Cartes : « dès X € » si les prix varient, calculé sur les variantes disponibles (toutes si tout est en rupture). Le tri et le filtre prix de l'API restent sur `price_eur`
 - Dropdown des 50 derniers `sale.order` draft (chargés via `garybot-api/orders/draft`, mis en cache `S.draftsLoaded` pour la session)
 - Pré-sélectionne le dernier devis utilisé (`S.lastSelectedOrderId`)
+- Devis cible (numéro + client) toujours visible dans le pied fixe, à côté du bouton d'ajout ; sans devis, le bouton est bloqué et le pied indique pourquoi
 
 Au submit : `POST garybot-api/orders/{id}/lines` (cf. Phase 3C garybot-api) qui crée 3 lignes Odoo (1 produit générique + 2 notes). Le bouton submit est désactivé pendant la requête pour éviter le double-clic.
 
